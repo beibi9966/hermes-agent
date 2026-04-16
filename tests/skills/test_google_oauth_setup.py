@@ -9,6 +9,7 @@ import json
 import sys
 import types
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -176,6 +177,21 @@ class TestExchangeAuthCode:
 
         flow = FakeFlow.created[-1]
         assert flow.fetch_token_calls == [{"code": "4/extracted-code"}]
+
+    def test_scope_from_callback_url_narrows_flow_scopes(self, setup_module):
+        """Regression: granted scopes must be read from the full callback URL, not the stripped code."""
+        setup_module.PENDING_AUTH_PATH.write_text(
+            json.dumps({"state": "saved-state", "code_verifier": "saved-verifier"})
+        )
+        narrow = "https://www.googleapis.com/auth/gmail.readonly"
+        url = (
+            "http://localhost:1/?code=4/callback-scope-test&state=saved-state"
+            f"&scope={quote(narrow, safe='')}"
+        )
+        setup_module.exchange_auth_code(url)
+
+        flow = FakeFlow.created[-1]
+        assert flow.scopes == [narrow]
 
     def test_rejects_state_mismatch(self, setup_module, capsys):
         setup_module.PENDING_AUTH_PATH.write_text(
